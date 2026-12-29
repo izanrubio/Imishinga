@@ -1,58 +1,130 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# Imishinga
 
-<p align="center">
-<a href="https://github.com/laravel/framework/actions"><img src="https://github.com/laravel/framework/workflows/tests/badge.svg" alt="Build Status"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
-</p>
+Imishinga is a Trello-style kanban app for personal boards. Each signed-in user owns their boards, lists, and cards, and can organise work with labels, due dates, checklists, comments, and file attachments.
 
-## About Laravel
+Built by [Izan Rubio Cerezo](https://izanrubio.site), a junior full-stack developer.
 
-Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
+## Features
 
-- [Simple, fast routing engine](https://laravel.com/docs/routing).
-- [Powerful dependency injection container](https://laravel.com/docs/container).
-- Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/docs/eloquent).
-- Database agnostic [schema migrations](https://laravel.com/docs/migrations).
-- [Robust background job processing](https://laravel.com/docs/queues).
-- [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
+- **Authentication** — email and password login, session regeneration, and logout. Accounts are created by seeding the database.
+- **Boards** — create, edit, and delete boards with a name, optional description, and one of eight background colours. The boards index shows list and card counts. Deleting a board asks for confirmation and reports how many lists and cards will be removed.
+- **Lists** — add, rename, and delete lists on a board. Drag lists to reorder them.
+- **Cards** — add cards to a list, then open a detail modal to edit the title, description, and due date. Mark a card complete, clear its due date, or delete it. Drag cards within a list or across lists.
+- **Card badges** — compact cards show labels, due-date tone (upcoming, today, overdue, or completed), checklist progress, comment count, and attachment count.
+- **Labels** — create, edit, and delete board labels in eight colours, then toggle them on a card.
+- **Checklists** — add multiple checklists to a card, rename or delete them, and add, edit, complete, or remove items.
+- **Comments** — post comments on a card (up to 2,000 characters) and delete your own comments. Newest comments appear first.
+- **Attachments** — upload images, PDF, text, CSV, Office documents, or ZIP files up to 10 MB. Files are stored privately and served only to the board owner. Images can be viewed inline or downloaded. Deleting a card, list, or board also removes the files from disk.
+- **Access control** — a board is visible only to its owner. Requests for another user's board, list, card, or attachment return a 404 page.
+- **Responsive UI** — the board view uses a full-height layout with horizontally scrolling lists on smaller screens.
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
+## Tech stack
 
-## Learning Laravel
+| Layer | Choice |
+| --- | --- |
+| Language | PHP 8.3+ |
+| Framework | Laravel 13 |
+| UI | Livewire 3, Blade, Alpine.js |
+| Styling | Tailwind CSS 4, Instrument Sans |
+| Drag and drop | SortableJS |
+| Bundler | Vite 8 |
+| Database | MySQL 8.4 (Laravel Sail) |
+| Tests | PHPUnit 12, 110 feature and unit tests |
+| Local environment | Laravel Sail (Docker) |
 
-Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework.
+## Architecture
 
-In addition, [Laracasts](https://laracasts.com) contains thousands of video tutorials on a range of topics including Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
+The HTTP surface is small. Full-page Livewire components handle login, the boards index, and a single board. Nested Livewire components own the card-detail workflows.
 
-You can also watch bite-sized lessons with real-world projects on [Laravel Learn](https://laravel.com/learn), where you will be guided through building a Laravel application from scratch while learning PHP fundamentals.
+| Component | Role |
+| --- | --- |
+| `App\Livewire\Auth\Login` | Guest login form |
+| `App\Livewire\Boards\Index` | Board list, create/edit modal, delete confirmation |
+| `App\Livewire\Boards\Show` | Lists, cards, reordering, card modal, due dates, completion, label toggles |
+| `App\Livewire\Boards\LabelManager` | Board label CRUD |
+| `App\Livewire\Boards\ChecklistManager` | Checklists and items on a card |
+| `App\Livewire\Boards\CommentManager` | Card comments |
+| `App\Livewire\Boards\AttachmentManager` | Card file uploads and deletes |
 
-## Agentic Development
+`BoardPolicy` authorises `viewAny`, `view`, `create`, `update`, and `delete` against the board owner. Livewire actions call `$this->authorize(...)` before mutating data. Nested resources (lists, cards, labels, checklists, comments, attachments) are loaded through the current board or card and abort with 404 when they do not belong to the signed-in user.
 
-Laravel's predictable structure and conventions make it ideal for AI coding agents like Claude Code, Cursor, and GitHub Copilot. Install [Laravel Boost](https://laravel.com/docs/ai) to supercharge your AI workflow:
+Child components dispatch `labels-updated`, `checklists-updated`, `comments-updated`, and `attachments-updated` so the board view can refresh badges. SortableJS handles list and card dragging in the browser and then calls Livewire reorder actions. Alpine.js covers local UI state such as inline rename fields and dialogs.
+
+Attachments live on the `local` disk. `AttachmentController` streams a file only after confirming the signed-in user owns the board. Eloquent cascade deletes remove database rows; `Attachment::purgeFilesForCardIds()` deletes the matching directories because those cascades never fire model events.
+
+Board and label colours are PHP enums (`BoardColor`, `LabelColor`) that map stored values to complete Tailwind class names.
+
+HTML mockups for the main screens live in [`design/`](design/). They are design references for the Blade/Livewire UI.
+
+## Requirements
+
+- Docker and Docker Compose (recommended, via Laravel Sail)
+- Or, without Docker: PHP 8.3+, Composer, Node.js, npm, and MySQL
+
+## Run locally
+
+Clone the repository and install PHP dependencies (Sail is a Composer package):
 
 ```bash
-composer require laravel/boost --dev
-
-php artisan boost:install
+git clone https://github.com/izanrubio/Imishinga.git
+cd Imishinga
+cp .env.example .env
+composer install
 ```
 
-Boost provides your agent 15+ tools and skills that help agents build Laravel applications while following best practices.
+Start Sail, generate an application key, migrate, and seed a demo user:
 
-## Contributing
+```bash
+./vendor/bin/sail up -d
+./vendor/bin/sail artisan key:generate
+./vendor/bin/sail artisan migrate --seed
+./vendor/bin/sail npm install
+./vendor/bin/sail npm run dev
+```
 
-Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
+The app is then available at [http://localhost](http://localhost).
 
-## Code of Conduct
+Seeded login:
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
+- Email: `test@example.com`
+- Password: `password`
 
-## Security Vulnerabilities
+To set the browser title and related UI strings, you can change `APP_NAME` in `.env` to `Imishinga`.
 
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
+### Without Sail
 
-## License
+Point `.env` at a local MySQL database (`DB_HOST=127.0.0.1` and your credentials), then:
 
-The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+```bash
+composer install
+cp .env.example .env
+php artisan key:generate
+php artisan migrate --seed
+npm install
+npm run dev
+php artisan serve
+```
+
+`composer setup` installs dependencies, copies `.env` if needed, generates a key, migrates, and builds frontend assets.
+
+## Tests
+
+PHPUnit uses the MySQL database named `testing`. Sail creates that database when the MySQL container starts.
+
+```bash
+./vendor/bin/sail artisan test
+```
+
+Without Sail, create a `testing` database the app user can access, then:
+
+```bash
+composer test
+```
+
+or:
+
+```bash
+php artisan test
+```
+
+The suite covers login, board and list CRUD, card moves, labels, checklists, comments, attachments (including private downloads and file cleanup), and the 404 page.
